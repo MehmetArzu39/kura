@@ -7,6 +7,7 @@
 <meta name="claude:search" content="Lise sınıfları için konuşma konusu kura çarkı. Öğretmen sınıfı seçer, sıradaki öğrenci için çarkı çevirir, çıkan konu öğrenciye yazılır. Aynı sınıfta konu tekrar etmez, konular sınıflar arasında dengeli dağılır. Çekiliş çarkı, konu dağıtımı sayfası.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 /* plan: koyu lacivert zemin, amber vurgu, giriş ekranında 4 sınıf kartı, sınıf ekranında sol liste + orta çark */
 :root{--bg:#0b1220;--bg2:#131c33;--panel:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--ink:#f1f5f9;--muted:#94a3b8;--acc:#f5b40a;--acc2:#6366f1;--ok:#34d399;--danger:#f87171}
@@ -91,6 +92,7 @@ canvas.wheel{width:100%;height:100%;display:block;filter:drop-shadow(0 24px 50px
 .hub:active{transform:scale(.95)}
 .hub:disabled{opacity:.45;cursor:not-allowed}
 .sub{color:var(--muted);font-size:.95rem;text-align:center}
+.skipRow{display:flex;justify-content:center}
 .doneMsg{text-align:center;padding:16px 22px;border:1px solid rgba(52,211,153,.4);background:rgba(52,211,153,.08);border-radius:16px;color:var(--ok);font-weight:600}
 </style>
 <section class="cls" id="cls" hidden>
@@ -99,6 +101,7 @@ canvas.wheel{width:100%;height:100%;display:block;filter:drop-shadow(0 24px 50px
     <div class="slist" id="slist"></div>
     <div class="sideBtns">
       <button class="pill" id="openList">📋 Liste</button>
+      <button class="pill" id="xlsCls">📥 Excel</button>
       <button class="pill" id="undo">↶ Geri al</button>
       <button class="pill" id="editStu">✎ Düzenle</button>
       <button class="pill" id="resetCls" style="color:var(--danger)">Sıfırla</button>
@@ -112,6 +115,7 @@ canvas.wheel{width:100%;height:100%;display:block;filter:drop-shadow(0 24px 50px
       <canvas class="wheel" id="wheel" width="1100" height="1100"></canvas>
       <button class="hub" id="spin">ÇEVİR</button>
     </div>
+    <div class="skipRow"><button class="pill" id="skip">Öğrenci yok, sonrakine geç →</button></div>
     <div class="sub" id="sub"></div>
     <div class="doneMsg" id="doneMsg" hidden>🎉 Bu sınıfta tüm öğrencilere konu dağıtıldı.</div>
   </main>
@@ -156,7 +160,7 @@ td.c{color:var(--muted);width:40px}
 <div class="ov" id="listOv"><div class="panel">
   <h3 id="listTitle">Çekilenler</h3>
   <table><thead><tr><th>#</th><th>Öğrenci</th><th>Konu</th></tr></thead><tbody id="listBody"></tbody></table>
-  <div class="acts"><button class="btn" id="copyList">Listeyi kopyala</button><button class="btn" id="printList">Yazdır</button><button class="btn" id="closeList" style="margin-left:auto">Kapat</button></div>
+  <div class="acts"><button class="btn primary" id="xlsList">📥 Excel indir</button><button class="btn" id="copyList">Listeyi kopyala</button><button class="btn" id="printList">Yazdır</button><button class="btn" id="closeList" style="margin-left:auto">Kapat</button></div>
 </div></div>
 
 <div class="ov" id="editOv"><div class="panel">
@@ -176,7 +180,7 @@ td.c{color:var(--muted);width:40px}
   <h3>Konuların sınıflara dağılımı</h3>
   <p style="color:var(--muted);margin:0 0 12px;font-size:.9rem" id="ovSummary"></p>
   <div class="ovw" id="ovGrid"></div>
-  <div class="acts"><button class="btn danger" id="resetAll">Tüm sınıfları sıfırla</button><button class="btn" id="closeOverview" style="margin-left:auto">Kapat</button></div>
+  <div class="acts"><button class="btn primary" id="xlsAll">📥 Tüm sınıflar Excel</button><button class="btn danger" id="resetAll">Tüm sınıfları sıfırla</button><button class="btn" id="closeOverview" style="margin-left:auto">Kapat</button></div>
 </div></div>
 
 <script>
@@ -272,7 +276,7 @@ function renderClass(){
   });
   wheelItems=eligible(cur);
   const done=!curStudent;
-  $('doneMsg').hidden=!done;
+  $('doneMsg').hidden=!done;$('skip').hidden=done;
   $('spin').disabled=done||spinning||!wheelItems.length;
   $('who').innerHTML=done?'':`Sıradaki öğrenci <b>${esc(curStudent)}</b>`;
   $('sub').textContent=done?'':`${wheelItems.length} konu çekilebilir · Başka öğrenci için soldan ad seç`;
@@ -341,6 +345,38 @@ function renderList(){
 }
 function listText(){return data.classes[cur].assigned.map((a,i)=>`${i+1}. ${a.s} → Konu ${a.t+1}. ${TOPICS[a.t]}`).join('\n')}
 
+// ---- excel
+function classRows(k){
+  const c=data.classes[k],m=assignedMap(k);
+  return c.students.map((s,i)=>({"No":i+1,"Öğrenci":s,"Konu No":s in m?m[s]+1:"","Konu":s in m?TOPICS[m[s]]:"","Durum":s in m?"Çekildi":"Bekliyor"}));
+}
+function sheetOf(k){
+  const ws=XLSX.utils.json_to_sheet(classRows(k));
+  ws['!cols']=[{wch:5},{wch:30},{wch:9},{wch:90},{wch:10}];
+  return ws;
+}
+function dlClass(k){
+  if(typeof XLSX==='undefined')return;
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheetOf(k),k+'. Sinif');
+  XLSX.writeFile(wb,`${k}_sinif_konusma_konulari.xlsx`);
+}
+function dlAll(){
+  if(typeof XLSX==='undefined')return;
+  const wb=XLSX.utils.book_new();
+  for(const k of ["9","10","11","12"])XLSX.utils.book_append_sheet(wb,sheetOf(k),k+'. Sinif');
+  const u=usage();const ov=TOPICS.map((t,i)=>({"Konu No":i+1,"Konu":t,"Kaç kez":u[i],"Sınıflar":Object.keys(data.classes).filter(k=>data.classes[k].assigned.some(a=>a.t===i)).map(k=>k+'.').join(' ')}));
+  const ws=XLSX.utils.json_to_sheet(ov);ws['!cols']=[{wch:9},{wch:90},{wch:9},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,ws,'Konu Dagilimi');
+  XLSX.writeFile(wb,'tum_siniflar_konusma_konulari.xlsx');
+}
+function skipStudent(){
+  if(spinning||!curStudent)return;
+  const c=data.classes[cur],m=assignedMap(cur);
+  const i=c.students.indexOf(curStudent);
+  for(let d=1;d<=c.students.length;d++){const s=c.students[(i+d)%c.students.length];if(!(s in m)){curStudent=s;break}}
+  renderClass();
+}
+
 // ---- genel dağılım
 function renderOverview(){
   const u=usage();const g=$('ovGrid');g.innerHTML='';
@@ -363,6 +399,7 @@ $('rUndo').onclick=undo;$('undo').onclick=undo;
 $('toHome').onclick=goHome;
 $('openList').onclick=()=>{renderList();$('listOv').classList.add('show')};
 $('closeList').onclick=()=>$('listOv').classList.remove('show');
+$('xlsCls').onclick=()=>dlClass(cur);$('xlsList').onclick=()=>dlClass(cur);$('xlsAll').onclick=dlAll;$('skip').onclick=skipStudent;
 $('copyList').onclick=()=>{const t=listText();if(!t)return;try{navigator.clipboard.writeText(t).then(()=>{$('copyList').textContent='Kopyalandı ✓';setTimeout(()=>$('copyList').textContent='Listeyi kopyala',1500)}).catch(()=>{})}catch(e){}};
 $('printList').onclick=()=>{try{window.print()}catch(e){}};
 $('editStu').onclick=()=>{$('editTitle').textContent=`${cur}. Sınıf öğrenci listesi`;$('editTa').value=data.classes[cur].students.join('\n');$('editOv').classList.add('show')};
